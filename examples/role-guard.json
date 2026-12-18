@@ -1,0 +1,14 @@
+{
+  "primary": {
+    "tools": ["read", "grep", "find", "ls", "git_read", "Agent", "get_subagent_result", "steer_subagent"]
+  },
+  "agents": {
+    "auditor": {
+      "tools": ["read", "grep", "find", "ls", "git_read"]
+    },
+    "scribe": {
+      "tools": ["read", "write", "edit"],
+      "writeUnder": ["reports"]
+    }
+  }
+}

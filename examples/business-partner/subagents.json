@@ -1,0 +1,10 @@
+{
+  "disableDefaultAgents": true,
+  "fallbackSubagent": "none",
+  "strictAgentFiles": true,
+  "maxSubagentDepth": 1,
+  "packageAgents": false,
+  "schedulingEnabled": false,
+  "workflowsEnabled": false,
+  "worktreeIsolation": false
+}

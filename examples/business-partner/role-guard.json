@@ -1,0 +1,22 @@
+{
+  "primary": {
+    "tools": ["read", "grep", "find", "ls", "git_read", "Agent", "get_subagent_result", "steer_subagent"]
+  },
+  "agents": {
+    "reviewer": {
+      "tools": ["read", "grep", "find", "ls", "git_read"]
+    },
+    "investigator": {
+      "tools": ["read", "grep", "find", "ls", "git_read"]
+    },
+    "verifier": {
+      "tools": ["read", "grep", "find", "ls", "git_read", "write", "edit"],
+      "writeUnder": [".verify"]
+    },
+    "engineer": {
+      "tools": ["read", "grep", "find", "ls", "git_read", "write", "edit", "bash"],
+      "writeUnder": "*",
+      "denyShellWords": ["git push", "hc"]
+    }
+  }
+}

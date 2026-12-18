@@ -3,7 +3,7 @@ import { devNull } from "node:os";
 import { promisify } from "node:util";
 import { Type, type Static } from "typebox";
 
-const run = promisify(execFile);
+const execute = promisify(execFile);
 export const gitInput = Type.Object({
   action: Type.Union([
     Type.Literal("status"), Type.Literal("log"), Type.Literal("diff"),
@@ -56,13 +56,26 @@ export async function inspectGit(input: Static<typeof gitInput>, cwd: string, si
     "--no-pager", "--no-optional-locks", "--literal-pathspecs", "--no-replace-objects",
     "-c", `core.hooksPath=${devNull}`, "-c", "core.fsmonitor=false",
     "-c", "core.untrackedCache=false", "-c", "log.showSignature=false",
+    "-c", "diff.autoRefreshIndex=false",
   ];
+  async function run(command: string[]) {
+    try {
+      return (await execute("git", [...fixed, ...command], options)).stdout;
+    } catch (error) {
+      signal?.throwIfAborted();
+      // execFile's default error includes the entire command line and stderr.
+      if ((error as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+        throw new Error("Git output too large; narrow the path or use stat");
+      }
+      throw new Error("Git inspection failed; check the repository, revision and path");
+    }
+  }
   // Even status can invoke a repository clean filter. Refuse configured drivers
   // rather than trying to interpret their commands or exposing their values.
-  const config = await run("git", [...fixed, "config", "--name-only", "--list", "--null"], options);
-  if (config.stdout.split("\0").some(name => /^filter\..+\.(clean|process)$/i.test(name))) {
+  const config = await run(["config", "--name-only", "--list", "--null"]);
+  if (config.split("\0").some(name => /^filter\..+\.(clean|process)$/i.test(name))) {
     throw new Error("Git inspection unavailable: repository uses a clean or process filter");
   }
-  const { stdout } = await run("git", [...fixed, ...args], options);
+  const stdout = await run(args);
   return stdout.length > 20_000 ? `${stdout.slice(0, 20_000)}\n[truncated; narrow the path or use stat]` : stdout;
 }

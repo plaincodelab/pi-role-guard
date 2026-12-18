@@ -12,6 +12,7 @@ const tag = '<active_agent name="auditor"/>';
 
 test("require an unambiguous tag and a matching session name", () => {
   assert.equal(identify("ordinary prompt"), "primary");
+  assert.equal(identify("ordinary prompt", "Fix #123"), "primary");
   assert.equal(identify(tag, "auditor#123"), "auditor");
   assert.equal(identify(tag, "auditor"), "auditor");
   assert.equal(identify(tag), undefined);

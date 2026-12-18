@@ -47,7 +47,7 @@ export function loadPolicy(file: string): Policy {
 // text alone select a more capable agent, or a broken tag select the primary.
 export function identify(prompt: string, sessionName?: string): string | undefined {
   const tags = prompt.match(/<active_agent\b/g)?.length ?? 0;
-  if (!tags) return sessionName?.includes("#") ? undefined : "primary";
+  if (!tags) return sessionName && /^[^\s#]+#[^\s]+$/.test(sessionName) ? undefined : "primary";
   const name = /^<active_agent name="([\w.-]+)"\/>$/m.exec(prompt)?.[1];
   if (!name || tags !== 1 || name === "primary") return;
   if (sessionName === name || sessionName?.startsWith(`${name}#`)) return name;

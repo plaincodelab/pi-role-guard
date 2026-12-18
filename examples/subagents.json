@@ -1,4 +1,5 @@
 {
+  "agentMentions": "off",
   "disableDefaultAgents": true,
   "fallbackSubagent": "none",
   "strictAgentFiles": true,

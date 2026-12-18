@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, after } from "node:test";
@@ -15,6 +15,20 @@ git("init", "-q");
 writeFileSync(join(cwd, "a"), "original\n");
 git("add", "a");
 git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "seed");
+
+test("timestamp-only changes never cause diff to refresh the index", async () => {
+  git("config", "diff.autoRefreshIndex", "true");
+  const index = join(cwd, ".git", "index");
+  const before = readFileSync(index);
+  utimesSync(join(cwd, "a"), 100, 100);
+  assert.equal(await inspectGit({ action: "diff" }, cwd), "");
+  assert.deepEqual(readFileSync(index), before);
+});
+
+test("subprocess errors do not echo the command, paths or unbounded stderr", async () => {
+  await assert.rejects(inspectGit({ action: "show", revision: "deadbeef", path: "private".repeat(4000) }, cwd),
+    (error: Error) => error.message.length < 200 && !error.message.includes("private"));
+});
 
 test("fixed operations work and paths stay literal; Git does not launch external helpers", async () => {
   writeFileSync(join(cwd, "a"), "updated\n");

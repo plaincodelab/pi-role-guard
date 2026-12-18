@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager,
   type AgentSession, type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { runAgent, setRememberAgents } from "@tintinweb/pi-subagents/dist/agent-runner.js";
-import { registerAgents, setDefaultsDisabled } from "@tintinweb/pi-subagents/dist/agent-types.js";
+import { getAvailableTypes, registerAgents, setDefaultsDisabled } from "@tintinweb/pi-subagents/dist/agent-types.js";
 import { loadCustomAgents } from "@tintinweb/pi-subagents/dist/custom-agents.js";
+import { loadSettings } from "@tintinweb/pi-subagents/dist/settings.js";
 
 test("Pi discovers the package in real child sessions and enforces policy at dispatch, offline", async t => {
   const root = mkdtempSync(join(tmpdir(), "guard-sdk-"));
@@ -23,9 +24,14 @@ test("Pi discovers the package in real child sessions and enforces policy at dis
     else delete process.env.PI_CODING_AGENT_DIR;
     rmSync(root, { recursive: true, force: true });
   });
-  cpSync("examples/business-partner", join(cwd, ".pi"), { recursive: true });
+  cpSync("examples/business-partner/agents", join(cwd, ".pi", "agents"), { recursive: true });
+  cpSync("examples/subagents.json", join(agentDir, "subagents.json"));
   cpSync("examples/business-partner/role-guard.json", join(agentDir, "role-guard.json"));
-  writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [resolve(".")] }));
+  // Match a Git install: only Pi's own peer dependencies are available.
+  const pkg = join(root, "package");
+  cpSync("package.json", join(pkg, "package.json"));
+  cpSync("src", join(pkg, "src"), { recursive: true });
+  writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [pkg] }));
   const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
   let api: ExtensionAPI;
   const resourceLoader = new DefaultResourceLoader({
@@ -44,9 +50,17 @@ test("Pi discovers the package in real child sessions and enforces policy at dis
   assert.ok(await blocked(session, "Agent", { subagent_type: "unknown" }));
   assert.ok(await blocked(session, "Agent", { subagent_type: "reviewer", isolated: true }));
   assert.ok(!await blocked(session, "Agent", { subagent_type: "reviewer" }));
-  setDefaultsDisabled(true);
+  const settings = loadSettings(cwd);
+  assert.equal(settings.agentMentions, "off");
+  assert.equal(settings.workflowsEnabled, false);
+  assert.equal(settings.schedulingEnabled, false);
+  assert.equal(settings.fallbackSubagent, "none");
+  setDefaultsDisabled(settings.disableDefaultAgents === true);
   setRememberAgents(false);
-  registerAgents(loadCustomAgents(cwd, true));
+  const profiles = loadCustomAgents(cwd, true);
+  registerAgents(profiles);
+  assert.deepEqual(getAvailableTypes().sort(), ["engineer", "investigator", "reviewer", "verifier"]);
+  for (const name of getAvailableTypes()) assert.equal(profiles.get(name)?.isolated, false);
 
   // Stop after pi-subagents binds each child's extensions, before any provider request.
   async function child(type: string): Promise<AgentSession> {
@@ -74,6 +88,17 @@ test("Pi discovers the package in real child sessions and enforces policy at dis
   const engineering = await child("engineer");
   assert.ok(!await blocked(engineering, "write", { path: "source" }));
   assert.ok(await blocked(engineering, "bash", { command: "git push" }));
+  // The same adapter works with arbitrary operator-defined roles, with no
+  // project files. Each new child reads its own snapshot of the policy.
+  rmSync(join(cwd, ".pi"), { recursive: true });
+  cpSync("examples/agents", join(agentDir, "agents"), { recursive: true });
+  cpSync("examples/role-guard.json", join(agentDir, "role-guard.json"));
+  registerAgents(loadCustomAgents(cwd, true));
+  assert.deepEqual(getAvailableTypes().sort(), ["auditor", "scribe"]);
+  const scribe = await child("scribe");
+  assert.ok(!await blocked(scribe, "write", { path: "reports/note" }));
+  assert.ok(await blocked(scribe, "write", { path: "src/note" }));
+  assert.ok(await blocked(await child("auditor"), "write", { path: "reports/note" }));
   writeFileSync(join(agentDir, "role-guard.json"), "invalid");
-  assert.ok(await blocked(await child("investigator"), "read", { path: "file" }));
+  assert.ok(await blocked(await child("auditor"), "read", { path: "file" }));
 });
